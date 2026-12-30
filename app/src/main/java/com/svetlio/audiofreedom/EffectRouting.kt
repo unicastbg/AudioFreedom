@@ -51,6 +51,8 @@ internal class EffectRoutingController(
     )
     private val global = create(0)
     private val sessions = linkedMapOf<Int, EffectClient>()
+    private data class Tail(val client: EffectClient, val until: Long)
+    private val tails = linkedMapOf<Int, Tail>()
     private var settings = AudioFreedomSettings()
     private var fallback = false
     private var analysisEnabled = false
@@ -76,6 +78,7 @@ internal class EffectRoutingController(
     }
 
     fun checkHealth() {
+        if (tails.isNotEmpty()) expireTails(clock())
         if (fallback || recoveryFailed) return
         val now = clock()
         val actuallyEnabled = global.frameworkEnabled && global.driverEnabled != false
@@ -104,11 +107,39 @@ internal class EffectRoutingController(
         }
     }
 
+    private fun expireTails(now: Long) {
+        val iterator = tails.values.iterator()
+        while (iterator.hasNext()) {
+            val tail = iterator.next()
+            if (now >= tail.until) {
+                iterator.remove()
+                tail.client.release()
+            }
+        }
+    }
+
     private fun updateSessions(ids: Set<Int>) {
         if (!fallback) return
         lastSessions = ids
-        sessions.keys.filter { it !in ids }.forEach { sessions.remove(it)?.release() }
+        val now = clock()
+        expireTails(now)
+        // A paused session can still receive silent buffers from AudioFlinger.
+        // Keep its insert alive without counting it as active playback or metering it.
+        for (id in sessions.keys.filter { it !in ids }) {
+            val client = sessions.remove(id) ?: continue
+            if (settings.reverbEnabled && settings.reverbAmountPercent > 0 && client.frameworkEnabled) {
+                if (tails.size >= 8) tails.remove(tails.keys.first())?.client?.release()
+                tails[id] = Tail(client, now + settings.reverbDecayMilliseconds.coerceIn(300, 5000))
+            } else client.release()
+        }
         for (id in ids) if (id !in sessions) {
+            val resumed = tails.remove(id)?.client
+            if (resumed != null && resumed.frameworkEnabled) {
+                resumed.setAnalysisEnabled(analysisEnabled)
+                sessions[id] = resumed
+                continue
+            }
+            resumed?.release()
             val controller = create(id)
             if (controller.attach(settings) == DriverState.Attached) {
                 controller.setAnalysisEnabled(analysisEnabled)
@@ -135,6 +166,7 @@ internal class EffectRoutingController(
     }
 
     fun applySettings(value: AudioFreedomSettings): Boolean {
+        if (value != settings) expireTails(Long.MAX_VALUE)
         settings = value
         val globalApplied = global.applySettings(value)
         val sessionResults = sessions.values.map { it.applySettings(value) }
@@ -164,6 +196,7 @@ internal class EffectRoutingController(
 
     fun release() {
         discovery.stop()
+        expireTails(Long.MAX_VALUE)
         sessions.values.forEach { it.release() }
         sessions.clear()
         global.release()

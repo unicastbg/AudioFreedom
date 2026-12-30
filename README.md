@@ -28,7 +28,7 @@ software effect chain.
 
 ## Features
 
-The latest release is **1.2.0**. See the [release notes](docs/releases/1.2.0.md)
+The latest release is **1.2.1**. See the [release notes](docs/releases/1.2.1.md)
 for what's new.
 
 - System-wide processing with automatic recovery when Android suspends the global effect

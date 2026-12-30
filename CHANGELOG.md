@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.1
+
+- Keep paused media sessions attached for the configured reverb decay in
+  compatibility mode, instead of releasing the effect on the next playback check.
+- Reuse the effect on quick resume. Calls and processing shutdown still release it immediately.
+- The bundled driver remains 1.1.0.
+
 ## 1.2.0
 
 - Added quick profile switching and last-used profile recall for each output.

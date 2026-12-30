@@ -28,6 +28,10 @@ internal val VersionElevenHighlights = listOf(
 internal fun installedReleaseHighlights(version: String): List<String> = when (version) {
     "1.0.0" -> VersionOneHighlights
     "1.1.0" -> VersionElevenHighlights
+    "1.2.1" -> listOf(
+        "In media-session compatibility mode, reverb now has time to fade after playback pauses or ends.",
+        "No driver update or reboot needed if driver 1.1.0 is active.",
+    )
     else -> emptyList()
 }
 

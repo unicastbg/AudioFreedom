@@ -48,6 +48,48 @@ class EffectRoutingTest {
         }
     }
 
+    @Test fun pausedReverbExpiresEvenWithoutFurtherDiscoveryEvents() {
+        val f = Fixture()
+        f.controller.attach(AudioFreedomSettings(reverbEnabled = true, reverbDecayMilliseconds = 2200))
+        f.suspended()
+        f.emit(setOf(7, 8))
+        val paused = f.clients.getValue(7)
+        f.emit(setOf(8))
+        assertEquals(8, f.controller.telemetrySource)
+        assertEquals(ProcessingHealth.Sessions, f.controller.health)
+        f.now += 500
+        f.controller.checkHealth()
+        assertTrue(paused.isAttached)
+        f.emit(emptySet())
+        assertEquals(ProcessingHealth.Waiting, f.controller.health)
+        assertNull(f.controller.queryOutputMetrics())
+        f.now += 1700
+        f.controller.checkHealth()
+        assertEquals(1, paused.released)
+        assertTrue(f.clients.getValue(8).isAttached)
+        f.controller.release()
+        assertEquals(1, f.clients.getValue(8).released)
+    }
+
+    @Test fun quickResumeReusesReverbAndTurningItOffClearsPendingTails() {
+        val f = Fixture()
+        val settings = AudioFreedomSettings(reverbEnabled = true)
+        f.controller.attach(settings)
+        f.suspended()
+        f.emit(setOf(7))
+        val original = f.clients.getValue(7)
+        f.emit(emptySet())
+        f.now += 500
+        f.emit(setOf(7))
+        assertSame(original, f.clients.getValue(7))
+        f.now += 5000
+        f.controller.checkHealth()
+        assertTrue(original.isAttached)
+        f.emit(emptySet())
+        f.controller.applySettings(settings.copy(reverbEnabled = false))
+        assertEquals(1, original.released)
+    }
+
     @Test fun healthyGlobalPathNeverStartsRootDiscovery() {
         val f = Fixture()
         assertEquals(DriverState.Attached, f.controller.attach(AudioFreedomSettings()))
